@@ -6,6 +6,7 @@
   <meta name="theme-color" content="#eee8da">
   <title>Hoardr — File review</title>
   <link rel="stylesheet" href="/style.css">
+  <link rel="stylesheet" href="/motion.css">
   <script type="module" src="/app.js"></script>
 </head>
 <body>
@@ -16,14 +17,20 @@
   </header>
   <div class="desktop">
     <aside class="sidebar" aria-label="File collections">
-      <div class="sidebar-header"><span data-icon="folder"></span> Collections</div>
-      <nav id="collections" aria-label="Collections"></nav>
-      <div class="sidebar-footer"><span data-icon="info"></span><p>Files stay on this Mac. You choose what goes to Trash.</p></div>
+      <div class="collection-player">
+        <div class="collection-screen"><span class="collection-label"><span data-icon="folder"></span> Collections</span><strong id="collection-display" aria-live="polite">All files</strong><small id="collection-meta"></small></div>
+        <div class="collection-wheel">
+          <button type="button" id="prev-collection" aria-label="Previous collection" title="Previous collection"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 5v10m12-10-8 5 8 5z"/></svg></button>
+          <button type="button" id="choose-collection" aria-label="Show collections" title="Show collections" aria-expanded="false" aria-controls="collections"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 6h10M5 10h10M5 14h10"/></svg></button>
+          <button type="button" id="next-collection" aria-label="Next collection" title="Next collection"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M16 5v10M4 5l8 5-8 5z"/></svg></button>
+        </div>
+        <nav id="collections" aria-label="Collections" hidden></nav>
+      </div>
     </aside>
 
     <main class="workspace" id="workspace">
       <div class="workspace-heading">
-        <div><p class="eyebrow"><span class="heading-cursor"></span> FILE REVIEW</p><h1 id="heading">All files</h1></div>
+        <h1 id="heading">All files</h1>
         <label class="sort-label" for="sort"><span data-icon="sort"></span><select id="sort" aria-label="Sort files"><option value="recent">Newest first</option><option value="old">Oldest first</option><option value="size">Largest first</option><option value="name">Name A–Z</option></select></label>
       </div>
 
@@ -33,29 +40,54 @@
         <span id="progress-total"></span>
       </div>
 
-      <section class="review-stage" id="review-stage" aria-label="Current file">
-        <div class="deck" id="deck">
-          <div class="back-card back-card-two"></div><div class="back-card back-card-one"></div>
-          <article class="file-card" id="file-card">
-            <div class="card-bar"><span class="window-dots" aria-hidden="true"><i></i><i></i><i></i></span><span id="card-type">FILE PREVIEW</span><button id="expand-preview" type="button" class="expand-preview" aria-label="Expand preview" title="Expand preview"><span data-icon="expand"></span></button></div>
-            <div class="preview" id="preview"><span class="welcome-icon" data-icon="disk"></span></div>
-            <div class="file-details">
-              <div class="file-title-row"><span class="file-icon" id="file-icon" data-icon="file"></span><div class="file-name-wrap"><h2 id="filename">Getting your files…</h2><p id="filepath"></p></div></div>
-              <dl class="file-facts"><div><dt>SIZE</dt><dd id="filesize">—</dd></div><div><dt>MODIFIED</dt><dd id="filedate">—</dd></div></dl>
-            </div>
-            <dl class="file-context"><div><dt>ADDED</dt><dd id="file-added">—</dd></div><div><dt>LAST OPENED</dt><dd id="file-opened">—</dd></div><div><dt>CREATED</dt><dd id="file-created">—</dd></div><div id="file-project-row" hidden><dt>PROJECT</dt><dd id="file-project">—</dd></div></dl>
-            <div class="stamp stamp-trash" aria-hidden="true">QUEUE</div><div class="stamp stamp-keep" aria-hidden="true">KEEP</div>
-          </article>
-        </div>
-        <div class="empty-state" id="empty-state" hidden>
-          <div class="empty-icon" data-icon="spark"></div><h2 id="empty-title"></h2><p id="empty-message"></p><button class="text-button" id="empty-action" type="button" hidden></button>
-        </div>
-      </section>
+      <div class="review-table" id="decision-controls">
+        <section class="review-stage" id="review-stage" aria-label="Current file">
+          <div class="deck" id="deck">
+            <div class="back-card back-card-two"></div><div class="back-card back-card-one"></div>
+            <article class="file-card" id="file-card">
+              <div class="card-bar"><span class="window-dots" aria-hidden="true"><i></i><i></i><i></i></span><span id="card-type">FILE PREVIEW</span><button id="expand-preview" type="button" class="expand-preview" aria-label="Expand preview" title="Expand preview"><span data-icon="expand"></span></button></div>
+              <div class="preview" id="preview"><span class="welcome-icon" data-icon="disk"></span></div>
+              <div class="file-details">
+                <div class="file-title-row"><span class="file-icon" id="file-icon" data-icon="file"></span><div class="file-name-wrap"><h2 id="filename">Getting your files…</h2><p id="filepath"></p></div></div>
+              </div>
+              <dl class="file-facts"><div><dt>SIZE</dt><dd id="filesize">—</dd></div><div><dt>MODIFIED</dt><dd id="filedate">—</dd></div><div><dt>LAST OPENED</dt><dd id="file-opened">—</dd></div></dl>
+              <details class="file-more"><summary>More file details</summary><dl class="file-context"><div><dt>ADDED</dt><dd id="file-added">—</dd></div><div><dt>CREATED</dt><dd id="file-created">—</dd></div><div id="file-project-row" hidden><dt>PROJECT</dt><dd id="file-project">—</dd></div></dl></details>
+              <div class="stamp stamp-trash" aria-hidden="true">QUEUE</div><div class="stamp stamp-keep" aria-hidden="true">KEEP</div>
+            </article>
+          </div>
+          <div class="empty-state" id="empty-state" hidden>
+            <div class="empty-icon" data-icon="spark"></div><h2 id="empty-title"></h2><p id="empty-message"></p><button class="text-button" id="empty-action" type="button" hidden></button>
+          </div>
+        </section>
 
-      <div class="actions" id="actions">
-        <button class="decision trash-action" id="queue-file" type="button"><span data-icon="trash"></span><span>Queue for Trash</span><kbd>←</kbd></button>
-        <button class="undo-button" id="undo" type="button" title="Undo last decision (Z)" aria-label="Undo last decision (Z)"><span data-icon="undo"></span></button>
-        <button class="decision keep-action" id="keep-file" type="button"><span data-icon="check"></span><span>Keep file</span><kbd>→</kbd></button>
+        <div class="actions" id="actions">
+          <button class="decision destination trash-action" id="queue-file" type="button" aria-keyshortcuts="ArrowLeft" aria-label="Queue for Trash">
+            <span class="key-hint" aria-hidden="true"><span>Press</span><kbd>←</kbd><span>to trash</span></span>
+            <svg class="sketch-arrow" viewBox="0 0 110 130" aria-hidden="true"><path d="M84 4C43 8 21 31 35 46s46 5 36-12S18 29 15 60s13 45 35 61m-17-2 18 3-5-17"/></svg>
+            <span class="destination-art" id="trash-target" aria-hidden="true"><svg viewBox="0 0 128 120">
+              <ellipse class="destination-shadow" cx="67" cy="106" rx="43" ry="9"/>
+              <path class="bin-rim" d="M30 38c0-5 15-9 35-9s35 4 35 9v6H30z"/>
+              <path class="bin-side" d="m30 42 7 54c1 8 11 12 28 12s27-4 28-12l7-54z"/>
+              <path class="bin-front" d="m35 44 7 48c1 7 8 10 20 10s21-4 22-10l8-48z"/>
+              <path class="bin-ridges" d="m47 56 3 34m14-34v37m17-37-4 34"/>
+              <g class="trash-lid"><path class="lid-handle" d="M55 30v-8c0-3 4-5 10-5s10 2 10 5v8z"/><path class="lid-top" d="M26 37c1-7 15-11 39-11s37 4 39 11l-1 7c-5 6-71 6-76 0z"/><path class="lid-glint" d="M38 36c5-2 13-3 20-3"/></g>
+            </svg></span>
+            <span class="destination-label">Queue for Trash</span>
+          </button>
+          <button class="undo-button" id="undo" type="button" title="Undo last decision (Z)" aria-keyshortcuts="Z" aria-label="Undo last decision (Z)"><span data-icon="undo"></span><span>Undo</span></button>
+          <button class="decision destination keep-action" id="keep-file" type="button" aria-keyshortcuts="ArrowRight" aria-label="Keep file">
+            <span class="key-hint" aria-hidden="true"><span>Press</span><kbd>→</kbd><span>to keep</span></span>
+            <svg class="sketch-arrow" viewBox="0 0 110 130" aria-hidden="true"><path d="M84 4C43 8 21 31 35 46s46 5 36-12S18 29 15 60s13 45 35 61m-17-2 18 3-5-17"/></svg>
+            <span class="destination-art" id="keep-target" aria-hidden="true"><svg viewBox="0 0 140 120">
+              <ellipse class="destination-shadow" cx="70" cy="104" rx="54" ry="10"/>
+              <path class="folder-back" d="M21 93V44c0-5 3-8 8-8h20l10 12h51c4 0 7 3 7 7v39z"/>
+              <path class="folder-letter" d="m42 76 1-39 44 2 11 12-2 24zm44-36-1 13 12 1"/>
+              <path class="folder-letter-lines" d="m53 50 22 1m-22 8 31 1"/>
+              <g class="folder-flap"><path class="folder-face" d="M19 97 26 62c1-4 3-6 8-6h83c5 0 8 3 7 7l-6 33c-1 5-4 7-9 7H25c-5 0-7-2-6-6z"/><path class="folder-glint" d="M35 64h78"/><path class="folder-label" d="M64 82h34v11H64z"/><path class="folder-label-line" d="M71 87h18"/></g>
+            </svg></span>
+            <span class="destination-label">Keep file</span>
+          </button>
+        </div>
       </div>
       <div class="stage-footer"><span class="drag-hint" id="drag-hint"><span data-icon="drag"></span> Swipe the card or use the arrow keys</span><span class="feedback" id="feedback" role="status"></span></div>
     </main>

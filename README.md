@@ -2,36 +2,40 @@
 
 A free, local-first file cleaner for macOS. Flip through your files one preview at a time. Swipe left to queue a file for Trash, swipe right to keep it, and review the queue before anything moves.
 
-![Hoardr reviewing a sample landscape on its localhost desktop](docs/hoardr.png)
+<picture>
+  <source media="(prefers-reduced-motion: reduce)" srcset="docs/hoardr.png">
+  <img src="docs/review.gif" alt="A file card arcs into the orange Trash bin on the left, then the next card slides into the purple Keep folder on the right.">
+</picture>
 
 ## Install and run
 
 You’ll need macOS 13 or newer, Node.js 20 or newer with npm, and the Apple Command Line Tools. If you don’t have the Command Line Tools yet, run `xcode-select --install` and finish the system installer.
 
-Install from GitHub:
+Install directly from GitHub with npm.
 
 ```sh
-git clone https://github.com/vidhupv/hoardr.git && npm install --global --install-links ./hoardr
+npm install --global https://codeload.github.com/vidhupv/hoardr/tar.gz/refs/heads/main
 ```
 
-Launch the app:
+Try the sample deck first. It includes images, a video, a PDF, and text. Your decisions stay in the demo.
 
 ```sh
-hoardr
+hoardr --demo
 ```
 
-Hoardr opens a private localhost session in your browser. Keep the terminal running during your review. Press Control-C in the terminal to close the server.
+Run `hoardr` to review your own files. Hoardr opens your browser and automatically scans Downloads, Desktop, Documents, Pictures, Movies, and Music. macOS may ask for permission to read those folders. Files appear as the scan progresses.
+
+Keep the terminal running while you review. Press Control-C in the terminal to close the session.
 
 | Command | What it opens |
 | --- | --- |
-| `hoardr --demo` | A practice deck with bundled artwork, a video, a PDF, and text. All decisions stay in the demo. |
 | `hoardr --root "$HOME/Downloads"` | Just your Downloads. Repeat `--root` to add more folders. |
 | `hoardr --no-open` | A session link in your terminal so you can choose the browser. |
 | `hoardr --help` | All available options. |
 
 ## Reviewing files
 
-By default, Hoardr looks through Downloads, Desktop, Documents, Pictures, Movies, and Music. macOS may ask your terminal for permission to read these folders. You can start reviewing while the scan runs. Browse a collection or sort by size to start with the largest files.
+Use the collection wheel to switch decks. Its center button opens the list, where each collection shows its size. Choose **Largest first** to review the biggest files in a deck.
 
 - **← or drag left** queues the current file for Trash.
 - **→ or drag right** keeps the file and advances the deck.

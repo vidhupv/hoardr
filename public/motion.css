@@ -1,0 +1,10 @@
+.deck > .under-card {
+  position: absolute;
+  pointer-events: none;
+  inset: 0 0 auto;
+  z-index: -1;
+  transform: translateY(5px) scale(.978);
+  transform-origin: 50% 90%;
+  overflow: hidden;
+  max-height: calc(100% - 9px);
+}

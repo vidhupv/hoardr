@@ -1,3 +1,5 @@
+import { flyToDestination } from './motion.js';
+
 const elements = Object.fromEntries([...document.querySelectorAll('[id]')].map(element => [element.id, element]));
 const iconPaths = {
   disk: 'M3 2h10l2 2v10H2V2h1m2 0v5h7V2m-2 1v3M5 14V9h7v5',
@@ -48,6 +50,19 @@ let drag;
 let collectionSignature;
 let demoFiles;
 let sortedCache;
+
+// A second card lets the next preview appear as soon as the top card moves.
+const underCard = elements['file-card'].cloneNode(true);
+const under = {};
+for (const node of [underCard, ...underCard.querySelectorAll('[id]')]) {
+  if (node.id) under[node.id] = node;
+  node.removeAttribute('id');
+}
+underCard.classList.add('under-card');
+underCard.setAttribute('aria-hidden', 'true');
+underCard.inert = true;
+underCard.hidden = true;
+elements['file-card'].before(underCard);
 
 function icon(name, holder = document.createElement('span')) {
   holder.dataset.icon = name;
@@ -134,10 +149,25 @@ function saveReview() {
   }
 }
 
+function toggleCollections(open, returnFocus = false) {
+  elements.collections.hidden = !open;
+  elements['choose-collection'].setAttribute('aria-expanded', String(open));
+  if (open) elements.collections.querySelector('[aria-current="true"]')?.focus();
+  if (!open && returnFocus) elements['choose-collection'].focus();
+}
+
+function stepCollection(step) {
+  const buttons = [...elements.collections.querySelectorAll('button[data-bucket]')];
+  if (!buttons.length) return;
+  const index = buttons.findIndex(button => button.dataset.bucket === review.activeBucket);
+  selectBucket(buttons[(index + step + buttons.length) % buttons.length].dataset.bucket);
+}
+
 function selectBucket(id) {
   if (review.animating) return;
   review.current = null;
   review.activeBucket = id;
+  toggleCollections(false, !elements.collections.hidden);
   render();
 }
 
@@ -168,6 +198,7 @@ function renderCollections() {
   const focused = document.activeElement?.dataset.bucket;
   const fragment = document.createDocumentFragment();
   for (const id of [...Object.keys(iconLabels), ...projectIds]) {
+    if (id !== 'all' && id !== review.activeBucket && !stats.has(id)) continue;
     const isProject = id.startsWith('project:');
     if (id === projectIds[0]) {
       const divider = document.createElement('p');
@@ -311,29 +342,56 @@ function warmNext(files) {
   }
 }
 
+function setCardFacts(fields, file) {
+  const type = kindNames[file.kind] || 'File';
+  fields['card-type'].textContent = [extension(file).toUpperCase(), type.toUpperCase()].filter(Boolean).join(' / ');
+  icon(file.kind, fields['file-icon']);
+  fields.filename.textContent = file.name;
+  fields.filename.title = file.name;
+  const separator = file.path.lastIndexOf('/');
+  const directory = separator < 0 ? file.path : file.path.slice(0, separator) || '/';
+  fields.filepath.textContent = directory;
+  fields.filepath.title = file.path;
+  fields.filesize.textContent = sizeLabel(file.size);
+  putDate(fields.filedate, file.modified);
+  putDate(fields['file-created'], file.created);
+  putDate(fields['file-added'], file.added);
+  putDate(fields['file-opened'], file.lastOpened);
+  fields['file-project-row'].hidden = !file.project;
+  fields['file-project'].textContent = file.project || '';
+  fields['file-project'].title = file.project || '';
+}
+
 function renderCard(file) {
   if (review.rendered === file.id) return;
   review.rendered = file.id;
   elements['file-card'].dataset.file = file.id;
-  const type = kindNames[file.kind] || 'File';
-  elements['card-type'].textContent = [extension(file).toUpperCase(), type.toUpperCase()].filter(Boolean).join(' / ');
-  icon(file.kind, elements['file-icon']);
-  elements.filename.textContent = file.name;
-  elements.filename.title = file.name;
-  const separator = file.path.lastIndexOf('/');
-  const directory = separator < 0 ? file.path : file.path.slice(0, separator) || '/';
-  elements.filepath.textContent = directory;
-  elements.filepath.title = file.path;
-  elements.filesize.textContent = sizeLabel(file.size);
-  putDate(elements.filedate, file.modified);
-  putDate(elements['file-created'], file.created);
-  putDate(elements['file-added'], file.added);
-  putDate(elements['file-opened'], file.lastOpened);
-  elements['file-project-row'].hidden = !file.project;
-  elements['file-project'].textContent = file.project || '';
-  elements['file-project'].title = file.project || '';
+  setCardFacts(elements, file);
   if (!review.demo) loadDetails(file);
-  renderPreview(elements.preview, file);
+  // Reuse the image already visible underneath the outgoing card.
+  const underneath = underCard.dataset.file === file.id && under.preview.querySelector('img');
+  if (underneath?.naturalWidth && file.kind !== 'video') {
+    elements.preview.dataset.previewId = file.id;
+    elements.preview.replaceChildren(underneath);
+  } else {
+    renderPreview(elements.preview, file);
+  }
+}
+
+function prepareUnderCard(file) {
+  // Restore the preview after an undo even if the same ID returns underneath.
+  if (!under.preview.hasChildNodes()) delete underCard.dataset.file;
+  underCard.hidden = !file;
+  if (!file || underCard.dataset.file === file.id) return;
+  underCard.dataset.file = file.id;
+  setCardFacts(under, file);
+  if (file.kind === 'audio' || file.kind === 'archive' || file.kind === 'other') {
+    previewMessage(under.preview, file, kindNames[file.kind]);
+  } else if (file.kind === 'video') {
+    imagePreview(under.preview, file);
+  } else {
+    renderPreview(under.preview, file);
+  }
 }
 
 function putDate(element, date) {
@@ -391,13 +449,15 @@ function render() {
   elements['queue-count'].textContent = queue.length.toLocaleString();
   const status = elements['system-status'];
   status.dataset.state = review.error ? 'error' : review.scanning ? 'busy' : 'ready';
-  status.lastElementChild.textContent = review.error ? 'Reconnecting' : review.demo ? 'Demo mode' : review.scanning ? 'Scanning files' : 'On this Mac';
+  status.lastElementChild.textContent = review.error ? 'Reconnecting' : review.demo ? 'Demo · Sample files' : review.scanning ? 'Scanning this Mac…' : 'Your Mac · Scan complete';
   status.title = review.skipped ? review.skipped.toLocaleString() + ' files or folders skipped during scanning' : '';
   elements.heading.textContent = iconLabels[review.activeBucket] || review.activeBucket.slice(8);
+  elements['collection-display'].textContent = elements.heading.textContent;
   const reviewed = all.length - pending.length;
   elements['progress-text'].textContent = review.ready ? reviewed.toLocaleString() + ' reviewed' : 'Getting your files…';
   const totalBytes = all.reduce((total, candidate) => total + (!review.moved.has(candidate.id) ? candidate.size || 0 : 0), 0);
   elements['progress-total'].textContent = review.ready ? all.length.toLocaleString() + ' total · ' + sizeLabel(totalBytes) : '';
+  if (elements['collection-meta']) elements['collection-meta'].textContent = all.length.toLocaleString() + (all.length === 1 ? ' file' : ' files') + ' · ' + sizeLabel(totalBytes);
   elements['progress-bar'].max = Math.max(all.length, 1);
   elements['progress-bar'].value = reviewed;
   elements['queue-file'].disabled = !file || review.animating;
@@ -411,7 +471,8 @@ function render() {
   if (elements['queue-dialog'].open && !review.moving) renderQueue();
   if (file) {
     renderCard(file);
-    warmNext(next);
+    prepareUnderCard(next[0]);
+    warmNext(next.slice(1));
   } else {
     elements.preview.querySelector('video, audio')?.pause();
     if (!elements['empty-state'].hidden) renderEmpty(all.length);
@@ -462,10 +523,14 @@ function resetTransform() {
   card.style.removeProperty('--trash-opacity');
   card.style.removeProperty('--keep-opacity');
   card.classList.remove('dragging');
+  elements['queue-file'].classList.remove('aimed');
+  elements['keep-file'].classList.remove('aimed');
 }
 
 function shiftCard(offset, vertical = 0) {
   const card = elements['file-card'];
+  elements['queue-file'].classList.toggle('aimed', offset < -24);
+  elements['keep-file'].classList.toggle('aimed', offset > 24);
   const tilt = Math.max(-19, Math.min(19, offset / 22));
   card.style.transform = 'translate(' + offset + 'px, ' + vertical + 'px) rotate(' + tilt + 'deg)';
   const intensity = String(Math.min(1, Math.abs(offset) / 100));
@@ -474,27 +539,26 @@ function shiftCard(offset, vertical = 0) {
 }
 
 async function decide(direction, offset = 0) {
-  if (!review.current || review.animating || review.moving) return;
+  if (!review.current || review.animating || review.moving || drag) return;
   const file = review.files.find(candidate => candidate.id === review.current);
   if (!file) return;
   review.animating = true;
-  if (!reduceMotion.matches) {
-    const sign = direction === 'trash' ? -1 : 1;
-    const card = elements['file-card'];
-    card.classList.add('dragging');
-    shiftCard(offset || sign * 34);
-    const motion = card.animate([
-      { transform: card.style.transform, opacity: 1 },
-      { transform: 'translate(' + sign * Math.min(innerWidth * .45, 540) + 'px, 12px) rotate(' + sign * 14 + 'deg)', opacity: 0 },
-    ], { duration: 180, easing: 'cubic-bezier(.2,.8,.35,1)', fill: 'forwards' });
-    await motion.finished;
-    motion.cancel();
+  elements.sort.disabled = true;
+  const target = elements[direction === 'trash' ? 'queue-file' : 'keep-file'];
+  target.classList.add('receiving');
+  elements.preview.querySelector('audio, video')?.pause();
+  try {
+    await flyToDestination(elements['file-card'], target, direction, offset, reduceMotion.matches);
+  } catch {
+    // A browser may cancel an active animation when a tab is backgrounded.
   }
+  target.classList.remove('receiving');
   resetTransform();
   review.decisions.set(file.id, direction);
   review.history.push(file.id);
   review.current = null;
   review.animating = false;
+  elements.sort.disabled = false;
   render();
   notify(direction === 'trash' ? 'Queued for Trash' : 'Kept file');
 }
@@ -655,7 +719,7 @@ function openPreview() {
 
 function dragStart(event) {
   if (!event.isPrimary || event.button !== 0 || !review.current || review.animating ||
-      event.target.closest('button, video, audio, pre')) return;
+      event.target.closest('button, video, audio, pre, details')) return;
   drag = { id: event.pointerId, x: event.clientX, y: event.clientY, samples: [{ x: event.clientX, time: event.timeStamp }], delta: 0 };
   elements['file-card'].setPointerCapture(event.pointerId);
 }
@@ -691,6 +755,13 @@ function dragEnd(event) {
   resetTransform();
 }
 
+elements['choose-collection'].addEventListener('click', () => toggleCollections(elements.collections.hidden));
+elements['prev-collection'].addEventListener('click', () => stepCollection(-1));
+elements['next-collection'].addEventListener('click', () => stepCollection(1));
+document.addEventListener('pointerdown', event => {
+  if (!elements.collections.hidden && !event.target.closest('.sidebar')) toggleCollections(false);
+});
+
 elements.sort.addEventListener('change', () => {
   review.sort = elements.sort.value;
   review.current = null;
@@ -717,7 +788,11 @@ for (const [event, handler] of Object.entries({ pointerdown: dragStart, pointerm
   elements['file-card'].addEventListener(event, handler);
 }
 document.addEventListener('keydown', event => {
-  if (event.repeat || elements['queue-dialog'].open || elements['preview-dialog'].open ||
+  if (!elements.collections.hidden) {
+    if (event.key === 'Escape') toggleCollections(false, true);
+    return;
+  }
+  if (event.isComposing || event.repeat || elements['queue-dialog'].open || elements['preview-dialog'].open ||
       event.target.closest('select, input, textarea, video, audio, pre, [contenteditable="true"]')) return;
   if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
     if (event.ctrlKey || event.altKey || event.metaKey || event.shiftKey) return;

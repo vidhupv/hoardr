@@ -38,6 +38,7 @@ try {
     await once(server, 'listening');
     const url = 'http://127.0.0.1:' + server.address().port + launchPath;
     console.log('Hoardr is ready at ' + url);
+    console.error(values.demo ? 'Demo session using sample files. Run hoardr to review your Mac.' : 'Scanning your folders automatically. Review the Trash queue before moving any files.');
     if (!values['no-open']) {
       const launcher = process.platform === 'darwin' ? 'open' : process.platform === 'win32' ? null : 'xdg-open';
       if (launcher) {
