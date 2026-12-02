@@ -1,0 +1,4 @@
+node_modules/
+native/hoardr-helper
+.DS_Store
+*.tgz
