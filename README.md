@@ -11,7 +11,7 @@ You’ll need macOS 13 or newer, Node.js 20 or newer with npm, and the Apple Com
 Install from GitHub:
 
 ```sh
-npm install --global git+https://github.com/vidhupv/hoardr.git
+git clone https://github.com/vidhupv/hoardr.git && npm install --global --install-links ./hoardr
 ```
 
 Launch the app:
