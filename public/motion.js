@@ -53,7 +53,7 @@ function flightFrames(card, target, trash, offset) {
   ];
 }
 
-export async function flyToDestination(card, destination, direction, offset, reduced, slowFactor) {
+export async function flyToDestination(card, destination, direction, offset, reduced, slowFactor, registerSpeedup) {
   const trash = direction === 'trash';
   const target = destination.querySelector(trash ? '#trash-target' : '#keep-target');
   const stamp = card.querySelector(trash ? '.stamp-trash' : '.stamp-keep');
@@ -65,6 +65,11 @@ export async function flyToDestination(card, destination, direction, offset, red
   });
 
   const arrival = reduced ? [] : animateArrival(target, trash, slowFactor);
+  registerSpeedup?.(rate => {
+    for (const animation of [flight, stampAnimation, ...arrival]) {
+      if (animation.playState !== 'finished') animation.updatePlaybackRate(rate);
+    }
+  });
   try {
     await flight.finished;
     // The opaque front of the destination covers the card by this point.

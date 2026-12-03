@@ -46,4 +46,18 @@ test('review only exposes the selected tree and refuses to trash a changed file'
     body: JSON.stringify({ id }),
   });
   assert.equal(response.status, 409);
+
+  const scanHeaders = { cookie, origin: base, 'x-hoardr': '1' };
+  assert.equal((await fetch(base + '/api/scan', { method: 'POST', headers: { cookie } })).status, 403);
+  assert.equal((await fetch(base + '/api/scan', { method: 'POST', headers: scanHeaders })).status, 202);
+  for (let attempt = 0; attempt < 100; attempt++) {
+    state = await (await fetch(base + '/api/state', { headers: { cookie } })).json();
+    if (!state.scanning) break;
+    await delay(10);
+  }
+  assert.equal(state.scanning, false);
+  assert.equal(state.revision, 2);
+  assert.notEqual(state.files[0].id, id);
+  const unchanged = await (await fetch(base + '/api/state?since=2', { headers: { cookie } })).json();
+  assert.equal(unchanged.files, undefined);
 });

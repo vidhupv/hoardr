@@ -2,6 +2,8 @@ import { flyToDestination } from './motion.js';
 
 const elements = Object.fromEntries([...document.querySelectorAll('[id]')].map(element => [element.id, element]));
 const iconPaths = {
+  scan: 'M2 5V2h3m6 0h3v3m0 6v3h-3m-6 0H2v-3m1-3h10',
+  large: 'M2 13h12M4 11V8m4 3V5m4 6V2',
   disk: 'M3 2h10l2 2v10H2V2h1m2 0v5h7V2m-2 1v3M5 14V9h7v5',
   folder: 'M2 5h5l2 2h5v6H2zm0 0V3h5l2 2h5v2',
   all: 'M2 3h12v10H2zM2 6h12m-9 4h6',
@@ -24,17 +26,18 @@ const iconPaths = {
   close: 'm4 4 8 8m0-8-8 8',
 };
 const iconLabels = {
-  all: 'All files', download: 'Downloads', image: 'Images', screenshot: 'Screenshots', video: 'Videos',
+  all: 'All files', large: 'Large files', download: 'Downloads', image: 'Images', screenshot: 'Screenshots', video: 'Videos',
   document: 'Documents', audio: 'Audio', archive: 'Archives', other: 'Other files',
 };
+const largeFileSize = 50 * 1024 * 1024;
 const kindNames = {
   image: 'Image', screenshot: 'Screenshot', video: 'Video', document: 'Document',
   audio: 'Audio', archive: 'Archive', other: 'File',
 };
 
 const review = {
-  files: [], session: null, demo: false, scanning: true, skipped: 0, ready: false, error: false,
-  activeBucket: 'all', current: null, rendered: null, sort: 'recent',
+  files: [], session: null, revision: null, demo: false, scanning: true, skipped: 0, ready: false, error: false,
+  activeBucket: 'all', current: null, rendered: null, sort: 'size',
   decisions: new Map(), history: [], moved: new Set(), queueErrors: new Map(), moving: false, animating: false,
 };
 const textCache = new Map();
@@ -53,6 +56,9 @@ const nameCollator = new Intl.Collator(undefined, { numeric: true });
 const textExtensions = new Set(['txt', 'md', 'markdown', 'csv', 'tsv', 'log', 'json', 'yaml', 'yml', 'xml', 'ini', 'toml', 'rtf']);
 let feedbackTimer;
 let drag;
+let lastTrashInput = -Infinity;
+let pendingTrash;
+let speedUpLanding;
 let collectionSignature;
 let demoFiles;
 let sortedCache;
@@ -97,6 +103,8 @@ function sizeLabel(value) {
 
 function belongs(file, bucketId = review.activeBucket) {
   if (bucketId === 'all') return true;
+  if (bucketId === 'large') return file.size >= largeFileSize;
+  if (bucketId === 'image') return file.kind === 'image' || file.kind === 'screenshot';
   if (bucketId === 'download') return file.downloads;
   if (bucketId.startsWith('project:')) return 'project:' + file.project === bucketId;
   return file.kind === bucketId;
@@ -136,7 +144,7 @@ function restoreReview() {
     review.moved = new Set(saved.moved || []);
     review.activeBucket = saved.bucket || 'all';
     review.current = saved.current || null;
-    review.sort = saved.sort || 'recent';
+    review.sort = saved.sort || 'size';
     elements.sort.value = review.sort;
   } catch {
     // Review still works when browser storage is unavailable.
@@ -159,6 +167,7 @@ function selectBucket(id) {
   if (review.animating || review.activeBucket === id) return;
   review.current = null;
   review.activeBucket = id;
+  lastTrashInput = -Infinity;
   render();
 }
 
@@ -167,6 +176,8 @@ function renderCollections() {
   const projects = new Set();
   for (const file of review.files) {
     const keys = ['all', file.kind];
+    if (belongs(file, 'large')) keys.push('large');
+    if (file.kind === 'screenshot') keys.push('image');
     if (file.downloads) keys.push('download');
     if (file.project) {
       const projectId = 'project:' + file.project;
@@ -189,7 +200,7 @@ function renderCollections() {
   const focused = document.activeElement?.dataset.bucket;
   const fragment = document.createDocumentFragment();
   for (const id of [...Object.keys(iconLabels), ...projectIds]) {
-    if (id !== 'all' && id !== review.activeBucket && !stats.has(id)) continue;
+    if (id !== 'all' && id !== 'large' && id !== review.activeBucket && !stats.has(id)) continue;
     const isProject = id.startsWith('project:');
     if (id === projectIds[0]) {
       const divider = document.createElement('p');
@@ -344,10 +355,10 @@ function setCardFacts(fields, file) {
   fields.filepath.textContent = directory;
   fields.filepath.title = file.path;
   fields.filesize.textContent = sizeLabel(file.size);
-  putDate(fields.filedate, file.modified);
+  putDate(fields.filedate, file.modified, fields['modified-age']);
   putDate(fields['file-created'], file.created);
   putDate(fields['file-added'], file.added);
-  putDate(fields['file-opened'], file.lastOpened);
+  putDate(fields['file-opened'], file.lastOpened, fields['opened-age']);
   fields['file-project-row'].hidden = !file.project;
   fields['file-project'].textContent = file.project || '';
   fields['file-project'].title = file.project || '';
@@ -385,9 +396,16 @@ function prepareUnderCard(file) {
   }
 }
 
-function putDate(element, date) {
-  element.textContent = Number.isFinite(Date.parse(date)) ? dateFormatter.format(new Date(date)) : '—';
-  element.title = date ? new Date(date).toLocaleString() : '';
+function putDate(element, date, age) {
+  const timestamp = Date.parse(date);
+  const valid = Number.isFinite(timestamp);
+  element.textContent = valid ? dateFormatter.format(timestamp) : '—';
+  element.title = valid ? new Date(timestamp).toLocaleString() : '';
+  if (!age) return;
+  age.textContent = '';
+  if (!valid || timestamp > Date.now()) return;
+  const days = Math.floor((Date.now() - timestamp) / 86_400_000);
+  age.textContent = days === 0 ? 'Today' : days === 1 ? '1 day ago' : days.toLocaleString() + ' days ago';
 }
 
 async function loadDetails(file) {
@@ -401,7 +419,7 @@ async function loadDetails(file) {
   const details = await detailsCache.get(file.id);
   if (review.rendered !== file.id) return;
   putDate(elements['file-added'], details.added);
-  putDate(elements['file-opened'], details.lastOpened);
+  putDate(elements['file-opened'], details.lastOpened, elements['opened-age']);
 }
 
 function renderEmpty(total) {
@@ -425,7 +443,7 @@ function renderEmpty(total) {
     }
   } else {
     emptyTitle.textContent = 'This collection is empty';
-    emptyMessage.textContent = 'Pick another collection to see more files.';
+    emptyMessage.textContent = review.activeBucket === 'large' ? 'Files of 50 MiB and up appear here.' : 'Pick another collection to see more files.';
   }
 }
 
@@ -438,9 +456,12 @@ function render() {
   review.current = file?.id || null;
   const queue = remainingQueue();
   elements['queue-count'].textContent = queue.length.toLocaleString();
+  elements.scan.disabled = !review.ready || review.scanning || review.moving || review.animating;
+  elements['scan-label'].textContent = review.scanning ? 'Scanning…' : 'Scan';
+  elements.scan.title = review.demo ? 'Refresh the sample deck' : 'Scan the folders selected when Hoardr launched';
   const status = elements['system-status'];
   status.dataset.state = review.error ? 'error' : review.scanning ? 'busy' : 'ready';
-  status.lastElementChild.textContent = review.error ? 'Reconnecting' : review.demo ? 'Demo · Sample files' : review.scanning ? 'Scanning this Mac…' : 'Your Mac · Scan complete';
+  status.lastElementChild.textContent = review.error ? 'Reconnecting' : review.scanning ? (review.demo ? 'Scanning samples…' : 'Scanning your folders…') : review.demo ? 'Demo · Sample files' : 'Your Mac · Scan complete';
   status.title = review.skipped ? review.skipped.toLocaleString() + ' files or folders skipped during scanning' : '';
   elements.heading.textContent = iconLabels[review.activeBucket] || review.activeBucket.slice(8);
   const reviewed = all.length - pending.length;
@@ -471,7 +492,8 @@ function render() {
 
 async function pollState() {
   try {
-    const response = await fetch('/api/state', { cache: 'no-store' });
+    const since = review.revision > 0 ? '?since=' + review.revision : '';
+    const response = await fetch('/api/state' + since, { cache: 'no-store' });
     if (!response.ok) throw new Error('State unavailable');
     const state = await response.json();
     review.demo = state.demo;
@@ -488,7 +510,21 @@ async function pollState() {
       review.queueErrors.clear();
       restoreReview();
     }
-    review.files = state.demo ? demoFiles : state.files;
+    if (state.demo) review.files = demoFiles;
+    else if (state.files) review.files = state.files;
+    if (review.revision !== state.revision && !state.scanning) {
+      const visible = new Set(review.files.map(file => file.id));
+      let changedQueued = 0;
+      for (const [id, decision] of review.decisions) {
+        if (visible.has(id)) continue;
+        if (decision === 'trash') changedQueued += 1;
+        review.decisions.delete(id);
+        review.queueErrors.delete(id);
+      }
+      review.history = review.history.filter(id => visible.has(id));
+      if (changedQueued) notify('Scan refreshed. Changed or missing files were removed from the queue.');
+    }
+    review.revision = state.revision;
     review.scanning = state.scanning;
     review.skipped = state.skipped;
     review.ready = true;
@@ -498,6 +534,22 @@ async function pollState() {
   }
   if (!review.animating) render();
   if (review.scanning || review.error) setTimeout(pollState, review.error ? 1600 : 520);
+}
+
+async function rescan() {
+  if (elements.scan.disabled) return;
+  review.scanning = true;
+  render();
+  try {
+    const response = await fetch('/api/scan', { method: 'POST', headers: { 'X-Hoardr': '1' } });
+    await readAction(response, 'Could not start scanning.');
+    await pollState();
+    if (!review.scanning && !review.error) notify(review.demo ? 'Sample deck scanned' : 'Scan complete');
+  } catch (error) {
+    review.scanning = false;
+    render();
+    notify(error.message);
+  }
 }
 
 function notify(message) {
@@ -527,22 +579,40 @@ function shiftCard(offset, vertical = 0) {
   card.style.setProperty('--keep-opacity', offset > 0 ? intensity : '0');
 }
 
-async function decide(direction, offset = 0) {
-  if (!review.current || review.animating || review.moving || drag) return;
+async function decide(direction, offset = 0, queuedAt) {
+  if (!review.current || review.moving || drag || elements['queue-dialog'].open || elements['preview-dialog'].open) return;
+  const now = queuedAt ?? performance.now();
+  const adaptive = direction === 'trash' && elements.motion.value !== 'slow' && !motionIsReduced();
+  const burst = adaptive && (queuedAt !== undefined || now - lastTrashInput < 1350);
+  if (review.animating) {
+    // One deliberate extra press is enough to accelerate and queue the next card.
+    // Never build a backlog of unseen decisions.
+    if (adaptive && speedUpLanding && !pendingTrash) {
+      pendingTrash = now;
+      speedUpLanding(2.8);
+    }
+    return;
+  }
+  lastTrashInput = adaptive ? now : -Infinity;
   const file = review.files.find(candidate => candidate.id === review.current);
   if (!file) return;
   review.animating = true;
   elements.sort.disabled = true;
   elements.motion.disabled = true;
+  elements.scan.disabled = true;
   const target = elements[direction === 'trash' ? 'queue-file' : 'keep-file'];
   target.classList.add('receiving');
   elements.preview.querySelector('audio, video')?.pause();
   try {
     await flyToDestination(elements['file-card'], target, direction, offset, motionIsReduced(),
-      elements.motion.value === 'slow' ? 2.7 : 1);
+      elements.motion.value === 'slow' ? 2.7 : burst ? .36 : 1,
+      adaptive ? speedup => { speedUpLanding = speedup; } : undefined);
   } catch {
     // A browser may cancel an active animation when a tab is backgrounded.
   }
+  const nextTrash = pendingTrash;
+  pendingTrash = undefined;
+  speedUpLanding = undefined;
   target.classList.remove('receiving');
   resetTransform();
   review.decisions.set(file.id, direction);
@@ -553,6 +623,7 @@ async function decide(direction, offset = 0) {
   elements.motion.disabled = false;
   render();
   notify(direction === 'trash' ? 'Queued for Trash' : 'Kept file');
+  if (nextTrash !== undefined && performance.now() - nextTrash < 650) void decide('trash', 0, nextTrash);
 }
 
 function removeDecision(id) {
@@ -747,6 +818,7 @@ function dragEnd(event) {
   resetTransform();
 }
 
+elements.scan.addEventListener('click', rescan);
 elements.sort.addEventListener('change', () => {
   review.sort = elements.sort.value;
   review.current = null;
