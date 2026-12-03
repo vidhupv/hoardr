@@ -1,106 +1,79 @@
-const flightDuration = 420;
+const approachDuration = 500;
+const dropDuration = 190;
+const settleDuration = 160;
 
-function center(rect) {
-  return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
+function animateArrival(target, trash) {
+  const lid = target.querySelector(trash ? '.trash-lid' : '.folder-flap');
+  const open = trash ? 'translate(15px, -30px) rotate(22deg)' : 'skewX(-12deg) scaleY(.82)';
+  const catchTime = approachDuration + dropDuration;
+  const total = catchTime + settleDuration;
+  const closing = lid.animate([
+    { transform: getComputedStyle(lid).transform },
+    { transform: open, offset: .3, easing: 'linear' },
+    { transform: open, offset: (catchTime - 35) / total, easing: 'cubic-bezier(.45,0,1,.5)' },
+    { transform: 'none', offset: .88 },
+    { transform: trash ? 'translateY(-2px)' : 'scaleY(.97)', offset: .94 },
+    { transform: 'none' },
+  ], { duration: total });
+  const impact = target.animate([
+    { transform: 'none' },
+    { transform: 'translateY(5px) scale(1.04, .94)', offset: .35 },
+    { transform: 'translateY(-2px) scale(.97, 1.03)', offset: .68 },
+    { transform: 'none' },
+  ], { delay: catchTime - 20, duration: settleDuration + 20, easing: 'ease-out' });
+  return [closing, impact];
 }
 
-function curve(time, start, first, second, end) {
-  const rest = 1 - time;
-  return rest ** 3 * start + 3 * rest ** 2 * time * first +
-    3 * rest * time ** 2 * second + time ** 3 * end;
-}
-
-function flightFrames(card, target, sign, offset) {
+function flightFrames(card, target, trash, offset) {
+  const sign = trash ? -1 : 1;
   const transform = getComputedStyle(card).transform;
   const matrix = transform === 'none' ? null : new DOMMatrixReadOnly(transform);
-  const start = { x: matrix?.m41 ?? 0, y: matrix?.m42 ?? 0 };
+  const startX = matrix?.m41 ?? 0;
+  const startY = matrix?.m42 ?? 0;
   const rotation = matrix ? Math.atan2(matrix.b, matrix.a) * 180 / Math.PI : 0;
+  const rect = card.getBoundingClientRect();
+  const artwork = target.querySelector('svg');
+  // The card travels to the mouth drawn inside the SVG instead of its outer box.
+  const mouth = new DOMPoint(trash ? 65 : 72, trash ? 40 : 57).matrixTransform(artwork.getScreenCTM());
+  const x = startX + mouth.x - (rect.left + rect.width / 2);
+  const y = startY + mouth.y - (rect.top + rect.height / 2);
+  const artWidth = artwork.getBoundingClientRect().width;
+  const scale = Math.min(.18, artWidth * .46 / card.offsetWidth, artWidth * .31 / card.offsetHeight);
+  const halfHeight = card.offsetHeight * scale / 2;
+  const total = approachDuration + dropDuration;
+  const pose = (x, y, angle, size) => `translate(${x}px, ${y}px) rotate(${angle}deg) scale(${size})`;
 
-  // Both rectangles use the same viewport coordinates. The resulting translation
-  // is relative to the deck, so the whole flight moves with the page when scrolling.
-  const cardCenter = center(card.getBoundingClientRect());
-  const targetCenter = center(target.getBoundingClientRect());
-  const dx = targetCenter.x - cardCenter.x;
-  const dy = targetCenter.y - cardCenter.y;
-  const end = { x: start.x + dx, y: start.y + dy };
-  const push = Math.min(148, Math.max(58, card.offsetWidth * .26) + Math.abs(offset) * .12);
-  const settle = Math.min(53, card.offsetWidth * .10);
-  const first = { x: start.x + sign * push, y: start.y + Math.max(4, dy * .10) };
-  const second = { x: end.x + sign * settle, y: end.y - Math.max(21, dy * .50) };
-
-  return Array.from({ length: 17 }, (_, frame) => {
-    const time = frame / 16;
-    const progress = 1 - (1 - time) ** 1.45;
-    const x = curve(progress, start.x, first.x, second.x, end.x);
-    const y = curve(progress, start.y, first.y, second.y, end.y);
-    const tilt = curve(progress, rotation, sign * 23, sign * 23, sign * 7);
-    const shrink = Math.max(0, (progress - .17) / .83);
-    const scale = 1 - .96 * shrink ** 1.55;
-    const opacity = Math.min(1, (1 - time) / .24);
-    return { transform: `translate(${x}px, ${y}px) rotate(${tilt}deg) scale(${scale})`, opacity };
-  });
+  return [
+    { transform: pose(startX, startY, rotation, 1), easing: 'cubic-bezier(.24,.06,.47,1)' },
+    { transform: pose(startX + (x - startX) * .58 + sign * (55 + Math.min(24, Math.abs(offset) * .1)),
+      startY + (y - startY) * .25 - 18, sign * 24, .72), offset: .35, easing: 'cubic-bezier(.25,.2,.2,1)' },
+    { transform: pose(x, y - halfHeight - 7, sign * 8, scale),
+      offset: approachDuration / total, easing: 'cubic-bezier(.55,.02,.85,.6)' },
+    { transform: pose(x, y + halfHeight + 7, 0, scale) },
+  ];
 }
 
-function play(element, frames, timing) {
-  if (element) void element.animate(frames, timing).finished.catch(() => {});
-}
-
-function acknowledge(destination, target, sign, reduced) {
-  if (reduced) {
-    play(target, [
-      { filter: 'none' },
-      { filter: 'brightness(1.18)', offset: .34 },
-      { filter: 'none' },
-    ], { delay: 35, duration: 150, easing: 'ease-out' });
-    return;
-  }
-
-  const movingPart = target.querySelector(sign === -1 ? '.trash-lid' : '.folder-flap');
-  const open = sign === -1 ? 'translate(6px, -17px) rotate(13deg)' : 'scaleY(.85) translateY(4px)';
-  play(movingPart, [
-    { transform: 'none' },
-    { transform: open, offset: .35 },
-    { transform: 'none', offset: .74 },
-    { transform: 'translateY(2px)', offset: .84 },
-    { transform: 'none' },
-  ], { delay: 268, duration: 235, easing: 'ease-out' });
-
-  play(target, [
-    { scale: '1', filter: 'none' },
-    { scale: '.94 1.04', filter: 'brightness(1.12)', offset: .36 },
-    { scale: '1.04 .97', filter: 'none', offset: .6 },
-    { scale: '1', filter: 'none' },
-  ], { delay: 361, duration: 184, easing: 'ease-out' });
-
-  if (target !== destination && sign > 0) {
-    play(target.querySelector('.folder-letter'), [
-      { transform: 'none' },
-      { transform: 'translateY(8px)', offset: .64 },
-      { transform: 'none' },
-    ], { delay: 324, duration: 176, easing: 'ease-out' });
-  }
-}
-
-export async function flyToDestination(card, destination, direction, offset = 0, reduced = false) {
-  const sign = direction === 'trash' ? -1 : 1;
-  const target = destination.querySelector(sign === -1 ? '#trash-target' : '#keep-target') ?? destination;
-  const stamp = card.querySelector(sign === -1 ? '.stamp-trash' : '.stamp-keep');
-  const stampAnimation = stamp?.animate([
-    { opacity: Number(getComputedStyle(stamp).opacity) },
-    { opacity: 1 },
-  ], { duration: 80, fill: 'forwards' });
-  const animation = card.animate(reduced ? [{ opacity: 1 }, { opacity: 0 }] : flightFrames(card, target, sign, offset), {
-    duration: reduced ? 110 : flightDuration,
-    easing: reduced ? 'ease-out' : 'linear',
+export async function flyToDestination(card, destination, direction, offset, reduced) {
+  const trash = direction === 'trash';
+  const target = destination.querySelector(trash ? '#trash-target' : '#keep-target');
+  const stamp = card.querySelector(trash ? '.stamp-trash' : '.stamp-keep');
+  const stampAnimation = stamp.animate([{ opacity: 1 }], { duration: 110, fill: 'both' });
+  const flight = card.animate(reduced ? [{ opacity: 1 }, { opacity: 0 }] : flightFrames(card, target, trash, offset), {
+    duration: reduced ? 110 : approachDuration + dropDuration,
     fill: 'forwards',
+    easing: reduced ? 'ease-out' : 'linear',
   });
-  acknowledge(destination, target, sign, reduced);
+
+  const arrival = reduced ? [] : animateArrival(target, trash);
   try {
-    await animation.finished;
-  } catch {
-    // A removed or interrupted card can still commit its review decision.
+    await flight.finished;
+    // The opaque front of the destination covers the card by this point.
+    card.style.visibility = 'hidden';
+    await Promise.all(arrival.map(animation => animation.finished));
   } finally {
-    animation.cancel();
-    stampAnimation?.cancel();
+    flight.cancel();
+    stampAnimation.cancel();
+    for (const animation of arrival) animation.cancel();
+    card.style.removeProperty('visibility');
   }
 }

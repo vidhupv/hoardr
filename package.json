@@ -1,6 +1,6 @@
 {
   "name": "hoardr-mac",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "A local, swipe-to-sort file cleaner for macOS",
   "private": true,
   "type": "module",

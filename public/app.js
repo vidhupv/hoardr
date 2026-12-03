@@ -149,25 +149,10 @@ function saveReview() {
   }
 }
 
-function toggleCollections(open, returnFocus = false) {
-  elements.collections.hidden = !open;
-  elements['choose-collection'].setAttribute('aria-expanded', String(open));
-  if (open) elements.collections.querySelector('[aria-current="true"]')?.focus();
-  if (!open && returnFocus) elements['choose-collection'].focus();
-}
-
-function stepCollection(step) {
-  const buttons = [...elements.collections.querySelectorAll('button[data-bucket]')];
-  if (!buttons.length) return;
-  const index = buttons.findIndex(button => button.dataset.bucket === review.activeBucket);
-  selectBucket(buttons[(index + step + buttons.length) % buttons.length].dataset.bucket);
-}
-
 function selectBucket(id) {
-  if (review.animating) return;
+  if (review.animating || review.activeBucket === id) return;
   review.current = null;
   review.activeBucket = id;
-  toggleCollections(false, !elements.collections.hidden);
   render();
 }
 
@@ -229,7 +214,7 @@ function renderCollections() {
     fragment.append(button);
   }
   elements.collections.replaceChildren(fragment);
-  if (focused) [...elements.collections.children].find(child => child.dataset.bucket === focused)?.focus();
+  if (focused) [...elements.collections.children].find(child => child.dataset.bucket === focused)?.focus({ preventScroll: true });
 }
 
 function previewUrl(file) {
@@ -452,12 +437,10 @@ function render() {
   status.lastElementChild.textContent = review.error ? 'Reconnecting' : review.demo ? 'Demo · Sample files' : review.scanning ? 'Scanning this Mac…' : 'Your Mac · Scan complete';
   status.title = review.skipped ? review.skipped.toLocaleString() + ' files or folders skipped during scanning' : '';
   elements.heading.textContent = iconLabels[review.activeBucket] || review.activeBucket.slice(8);
-  elements['collection-display'].textContent = elements.heading.textContent;
   const reviewed = all.length - pending.length;
   elements['progress-text'].textContent = review.ready ? reviewed.toLocaleString() + ' reviewed' : 'Getting your files…';
   const totalBytes = all.reduce((total, candidate) => total + (!review.moved.has(candidate.id) ? candidate.size || 0 : 0), 0);
   elements['progress-total'].textContent = review.ready ? all.length.toLocaleString() + ' total · ' + sizeLabel(totalBytes) : '';
-  if (elements['collection-meta']) elements['collection-meta'].textContent = all.length.toLocaleString() + (all.length === 1 ? ' file' : ' files') + ' · ' + sizeLabel(totalBytes);
   elements['progress-bar'].max = Math.max(all.length, 1);
   elements['progress-bar'].value = reviewed;
   elements['queue-file'].disabled = !file || review.animating;
@@ -755,13 +738,6 @@ function dragEnd(event) {
   resetTransform();
 }
 
-elements['choose-collection'].addEventListener('click', () => toggleCollections(elements.collections.hidden));
-elements['prev-collection'].addEventListener('click', () => stepCollection(-1));
-elements['next-collection'].addEventListener('click', () => stepCollection(1));
-document.addEventListener('pointerdown', event => {
-  if (!elements.collections.hidden && !event.target.closest('.sidebar')) toggleCollections(false);
-});
-
 elements.sort.addEventListener('change', () => {
   review.sort = elements.sort.value;
   review.current = null;
@@ -788,10 +764,6 @@ for (const [event, handler] of Object.entries({ pointerdown: dragStart, pointerm
   elements['file-card'].addEventListener(event, handler);
 }
 document.addEventListener('keydown', event => {
-  if (!elements.collections.hidden) {
-    if (event.key === 'Escape') toggleCollections(false, true);
-    return;
-  }
   if (event.isComposing || event.repeat || elements['queue-dialog'].open || elements['preview-dialog'].open ||
       event.target.closest('select, input, textarea, video, audio, pre, [contenteditable="true"]')) return;
   if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
