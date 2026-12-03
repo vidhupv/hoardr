@@ -53,6 +53,7 @@ button:disabled { cursor: default; opacity: .48; }
 .workspace-heading, .review-progress { width: min(calc(100% - 2 * var(--wing)), var(--deck-width)); margin-inline: auto; }
 .workspace-heading { display: flex; justify-content: space-between; align-items: end; gap: 12px; }
 h1 { margin: 0; font-size: clamp(33px, 4vw, 50px); line-height: 1; font-weight: 820; letter-spacing: -.065em; }
+.review-options { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
 .sort-label { display: flex; align-items: center; padding: 0 7px 0 10px; height: 34px; font-size: 12px; flex-shrink: 0; }
 .sort-label select { border: none; background: transparent; font-size: 12px; padding-left: 5px; }
 .review-progress { display: flex; align-items: center; gap: 12px; margin-top: 13px; margin-bottom: 17px; color: var(--muted); font: 11px var(--mono); font-weight: 600; }

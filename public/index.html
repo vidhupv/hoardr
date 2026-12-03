@@ -24,7 +24,10 @@
     <main class="workspace" id="workspace">
       <div class="workspace-heading">
         <h1 id="heading">All files</h1>
-        <label class="sort-label" for="sort"><span data-icon="sort"></span><select id="sort" aria-label="Sort files"><option value="recent">Newest first</option><option value="old">Oldest first</option><option value="size">Largest first</option><option value="name">Name A–Z</option></select></label>
+        <div class="review-options">
+          <label class="sort-label" for="motion">Motion<select id="motion"><option value="system">System</option><option value="full">Full</option><option value="slow">Slow</option></select></label>
+          <label class="sort-label" for="sort"><span data-icon="sort"></span><select id="sort" aria-label="Sort files"><option value="recent">Newest first</option><option value="old">Oldest first</option><option value="size">Largest first</option><option value="name">Name A–Z</option></select></label>
+        </div>
       </div>
 
       <div class="review-progress" id="review-progress">

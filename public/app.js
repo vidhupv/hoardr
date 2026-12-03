@@ -41,6 +41,12 @@ const textCache = new Map();
 const warmedPreviews = new Map();
 const detailsCache = new Map();
 const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)');
+const requestedMotion = new URLSearchParams(location.search).get('motion');
+elements.motion.value = ['full', 'slow'].includes(requestedMotion) ? requestedMotion : 'system';
+
+function motionIsReduced() {
+  return elements.motion.value === 'system' && reduceMotion.matches;
+}
 const dateFormatter = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
 const decimalFormatter = new Intl.NumberFormat(undefined, { maximumFractionDigits: 1 });
 const nameCollator = new Intl.Collator(undefined, { numeric: true });
@@ -527,11 +533,13 @@ async function decide(direction, offset = 0) {
   if (!file) return;
   review.animating = true;
   elements.sort.disabled = true;
+  elements.motion.disabled = true;
   const target = elements[direction === 'trash' ? 'queue-file' : 'keep-file'];
   target.classList.add('receiving');
   elements.preview.querySelector('audio, video')?.pause();
   try {
-    await flyToDestination(elements['file-card'], target, direction, offset, reduceMotion.matches);
+    await flyToDestination(elements['file-card'], target, direction, offset, motionIsReduced(),
+      elements.motion.value === 'slow' ? 2.7 : 1);
   } catch {
     // A browser may cancel an active animation when a tab is backgrounded.
   }
@@ -542,6 +550,7 @@ async function decide(direction, offset = 0) {
   review.current = null;
   review.animating = false;
   elements.sort.disabled = false;
+  elements.motion.disabled = false;
   render();
   notify(direction === 'trash' ? 'Queued for Trash' : 'Kept file');
 }
@@ -734,7 +743,7 @@ function dragEnd(event) {
     return;
   }
   const card = elements['file-card'];
-  if (!reduceMotion.matches) card.animate([{ transform: card.style.transform }, { transform: 'none' }], { duration: 200, easing: 'cubic-bezier(.2,.8,.35,1)' });
+  if (!motionIsReduced()) card.animate([{ transform: card.style.transform }, { transform: 'none' }], { duration: 200, easing: 'cubic-bezier(.2,.8,.35,1)' });
   resetTransform();
 }
 

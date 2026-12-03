@@ -35,7 +35,7 @@ Keep the terminal running while you review. Press Control-C in the terminal to c
 
 ## Reviewing files
 
-Choose a category from Collections to switch decks. Each category shows its total size. Choose **Largest first** to review the biggest files in a deck.
+Choose a category from Collections to switch decks. Each category shows its total size. Choose **Largest first** to review the biggest files in a deck. The **Motion** menu follows your system preference by default. Choose **Full** for the complete animation or **Slow** to see each step of the landing.
 
 - **← or drag left** queues the current file for Trash.
 - **→ or drag right** keeps the file and advances the deck.

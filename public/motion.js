@@ -2,7 +2,7 @@ const approachDuration = 500;
 const dropDuration = 190;
 const settleDuration = 160;
 
-function animateArrival(target, trash) {
+function animateArrival(target, trash, slowFactor) {
   const lid = target.querySelector(trash ? '.trash-lid' : '.folder-flap');
   const open = trash ? 'translate(15px, -30px) rotate(22deg)' : 'skewX(-12deg) scaleY(.82)';
   const catchTime = approachDuration + dropDuration;
@@ -14,13 +14,13 @@ function animateArrival(target, trash) {
     { transform: 'none', offset: .88 },
     { transform: trash ? 'translateY(-2px)' : 'scaleY(.97)', offset: .94 },
     { transform: 'none' },
-  ], { duration: total });
+  ], { duration: total * slowFactor });
   const impact = target.animate([
     { transform: 'none' },
     { transform: 'translateY(5px) scale(1.04, .94)', offset: .35 },
     { transform: 'translateY(-2px) scale(.97, 1.03)', offset: .68 },
     { transform: 'none' },
-  ], { delay: catchTime - 20, duration: settleDuration + 20, easing: 'ease-out' });
+  ], { delay: (catchTime - 20) * slowFactor, duration: (settleDuration + 20) * slowFactor, easing: 'ease-out' });
   return [closing, impact];
 }
 
@@ -53,18 +53,18 @@ function flightFrames(card, target, trash, offset) {
   ];
 }
 
-export async function flyToDestination(card, destination, direction, offset, reduced) {
+export async function flyToDestination(card, destination, direction, offset, reduced, slowFactor) {
   const trash = direction === 'trash';
   const target = destination.querySelector(trash ? '#trash-target' : '#keep-target');
   const stamp = card.querySelector(trash ? '.stamp-trash' : '.stamp-keep');
   const stampAnimation = stamp.animate([{ opacity: 1 }], { duration: 110, fill: 'both' });
   const flight = card.animate(reduced ? [{ opacity: 1 }, { opacity: 0 }] : flightFrames(card, target, trash, offset), {
-    duration: reduced ? 110 : approachDuration + dropDuration,
+    duration: reduced ? 110 : (approachDuration + dropDuration) * slowFactor,
     fill: 'forwards',
     easing: reduced ? 'ease-out' : 'linear',
   });
 
-  const arrival = reduced ? [] : animateArrival(target, trash);
+  const arrival = reduced ? [] : animateArrival(target, trash, slowFactor);
   try {
     await flight.finished;
     // The opaque front of the destination covers the card by this point.
