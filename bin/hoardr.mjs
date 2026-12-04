@@ -5,7 +5,10 @@ import { parseArgs } from 'node:util';
 import { defaultRoots } from '../lib/scan.mjs';
 import { createHoardrServer } from '../lib/server.mjs';
 
+const source = 'https://codeload.github.com/vidhupv/hoardr/tar.gz/refs/heads/main';
+
 const help = `Usage: hoardr [--root PATH] [--port PORT] [--no-open] [--demo]
+       hoardr update
 
   --root PATH   Scan this directory. Repeat for multiple roots.
                 Defaults to Downloads, Desktop, Documents, Pictures, Movies and Music.
@@ -16,7 +19,8 @@ const help = `Usage: hoardr [--root PATH] [--port PORT] [--no-open] [--demo]
 `;
 
 try {
-  const { values } = parseArgs({
+  const { values, positionals } = parseArgs({
+    allowPositionals: true,
     options: {
       root: { type: 'string', multiple: true },
       port: { type: 'string' },
@@ -27,7 +31,13 @@ try {
   });
   if (values.help) {
     process.stdout.write(help);
+  } else if (positionals[0] === 'update' && positionals.length === 1 && !Object.keys(values).some(key => key !== 'demo' || values.demo)) {
+    const installer = spawn('npm', ['install', '--global', '--prefer-online', '--foreground-scripts', source], { stdio: 'inherit' });
+    const [code, signal] = await once(installer, 'exit');
+    if (code !== 0) throw new Error('Update failed (' + (signal || code) + ').');
+    console.log('Hoardr updated. Restart any open Hoardr session to use this version.');
   } else {
+    if (positionals.length) throw new Error('Unknown command. Run hoardr --help.');
     const requestedPort = values.port ?? '0';
     if (!/^\d+$/.test(requestedPort) || Number(requestedPort) > 65535) {
       throw new Error('--port must be an integer between 0 and 65535.');

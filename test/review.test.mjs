@@ -16,6 +16,13 @@ test('review only exposes the selected tree and refuses to trash a changed file'
   await writeFile(join(downloads, 'node_modules', 'ignored.txt'), 'dependency');
   await writeFile(join(root, 'outside.txt'), 'outside the selected directory');
   await symlink(join(root, 'outside.txt'), join(downloads, 'link.txt'));
+  const project = join(downloads, 'work-project');
+  await mkdir(project);
+  await mkdir(join(project, '.git'));
+  await writeFile(join(project, 'logo.png'), 'project asset');
+  const photos = join(downloads, 'Vacation');
+  await mkdir(photos);
+  await writeFile(join(photos, 'snapshot.jpg'), 'loose photo');
   const original = join(downloads, 'notes.txt');
   await writeFile(original, 'first draft');
   const { server, launchPath } = createHoardrServer({ roots: [downloads], demo: false });
@@ -33,9 +40,13 @@ test('review only exposes the selected tree and refuses to trash a changed file'
     await delay(10);
   }
   assert.equal(state.scanning, false);
-  assert.deepEqual(state.files.map(file => file.name), ['notes.txt']);
-  const { id } = state.files[0];
-  assert.equal(state.files[0].downloads, true);
+  assert.deepEqual(state.files.map(file => file.name).sort(), ['notes.txt', 'snapshot.jpg']);
+  const notes = state.files.find(file => file.name === 'notes.txt');
+  const photo = state.files.find(file => file.name === 'snapshot.jpg');
+  const { id } = notes;
+  assert.equal(notes.downloads, true);
+  assert.equal(notes.folder, null);
+  assert.equal(photo.folder, join(photo.place, 'Vacation'));
   const preview = await fetch(base + '/api/text/' + id, { headers: { cookie } });
   assert.equal(await preview.text(), 'first draft');
 
@@ -57,7 +68,7 @@ test('review only exposes the selected tree and refuses to trash a changed file'
   }
   assert.equal(state.scanning, false);
   assert.equal(state.revision, 2);
-  assert.notEqual(state.files[0].id, id);
+  assert.notEqual(state.files.find(file => file.name === 'notes.txt').id, id);
   const unchanged = await (await fetch(base + '/api/state?since=2', { headers: { cookie } })).json();
   assert.equal(unchanged.files, undefined);
 });

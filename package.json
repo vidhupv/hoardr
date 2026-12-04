@@ -1,6 +1,6 @@
 {
   "name": "hoardr-mac",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "A local, swipe-to-sort file cleaner for macOS",
   "private": true,
   "type": "module",
@@ -20,7 +20,7 @@
     "public/"
   ],
   "scripts": {
-    "postinstall": "npm run build:native",
+    "postinstall": "npm run build:native && echo 'Type hoardr to launch.'",
     "build:native": "swiftc -O native/Helper.swift -o native/hoardr-helper",
     "start": "node bin/hoardr.mjs",
     "test": "node --test test/*.test.mjs"

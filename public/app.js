@@ -26,7 +26,7 @@ const iconPaths = {
   close: 'm4 4 8 8m0-8-8 8',
 };
 const iconLabels = {
-  all: 'All files', large: 'Large files', download: 'Downloads', image: 'Images', screenshot: 'Screenshots', video: 'Videos',
+  all: 'All files', large: 'Large files', image: 'Images', screenshot: 'Screenshots', video: 'Videos',
   document: 'Documents', audio: 'Audio', archive: 'Archives', other: 'Other files',
 };
 const largeFileSize = 50 * 1024 * 1024;
@@ -37,7 +37,7 @@ const kindNames = {
 
 const review = {
   files: [], session: null, revision: null, demo: false, scanning: true, skipped: 0, ready: false, error: false,
-  activeBucket: 'all', current: null, rendered: null, sort: 'size',
+  activeBucket: 'all', current: null, rendered: null, folder: '', sort: 'size',
   decisions: new Map(), history: [], moved: new Set(), queueErrors: new Map(), moving: false, animating: false,
 };
 const textCache = new Map();
@@ -45,7 +45,7 @@ const warmedPreviews = new Map();
 const detailsCache = new Map();
 const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)');
 const requestedMotion = new URLSearchParams(location.search).get('motion');
-elements.motion.value = ['full', 'slow'].includes(requestedMotion) ? requestedMotion : 'system';
+elements.motion.value = ['system', 'slow'].includes(requestedMotion) ? requestedMotion : 'full';
 
 function motionIsReduced() {
   return elements.motion.value === 'system' && reduceMotion.matches;
@@ -105,8 +105,7 @@ function belongs(file, bucketId = review.activeBucket) {
   if (bucketId === 'all') return true;
   if (bucketId === 'large') return file.size >= largeFileSize;
   if (bucketId === 'image') return file.kind === 'image' || file.kind === 'screenshot';
-  if (bucketId === 'download') return file.downloads;
-  if (bucketId.startsWith('project:')) return 'project:' + file.project === bucketId;
+  if (bucketId.startsWith('place:')) return 'place:' + file.place === bucketId;
   return file.kind === bucketId;
 }
 
@@ -142,7 +141,8 @@ function restoreReview() {
     review.decisions = new Map(saved.decisions || []);
     review.history = saved.history || [];
     review.moved = new Set(saved.moved || []);
-    review.activeBucket = saved.bucket || 'all';
+    review.activeBucket = saved.bucket && !saved.bucket.startsWith('project:') && saved.bucket !== 'download' ? saved.bucket : 'all';
+    review.folder = saved.folder || '';
     review.current = saved.current || null;
     review.sort = saved.sort || 'size';
     elements.sort.value = review.sort;
@@ -156,7 +156,7 @@ function saveReview() {
   try {
     sessionStorage.setItem(savedKey(), JSON.stringify({
       decisions: [...review.decisions], history: review.history, current: review.current,
-      moved: [...review.moved], bucket: review.activeBucket, sort: review.sort,
+      moved: [...review.moved], bucket: review.activeBucket, folder: review.folder, sort: review.sort,
     }));
   } catch {
     // Review still works when browser storage is unavailable.
@@ -167,22 +167,45 @@ function selectBucket(id) {
   if (review.animating || review.activeBucket === id) return;
   review.current = null;
   review.activeBucket = id;
+  review.folder = '';
   lastTrashInput = -Infinity;
   render();
 }
 
+function bucketName(id) {
+  return iconLabels[id] || id.slice(id.lastIndexOf('/') + 1) || '/';
+}
+
+function filterPlace(files) {
+  const folders = [...new Set(files.map(file => file.folder).filter(Boolean))].sort(nameCollator.compare);
+  const show = review.activeBucket.startsWith('place:') && folders.length > 0;
+  elements['folder-filter'].hidden = !show;
+  if (!show) return files;
+  const direct = files.some(file => !file.folder) ? [new Option('Loose files', '.')] : [];
+  const options = [new Option('All in this folder', ''), ...direct,
+    ...folders.map(folder => new Option(bucketName(folder), folder))];
+  const select = elements.folder;
+  const signature = JSON.stringify(options.map(option => option.value));
+  if (select.dataset.options !== signature) {
+    select.replaceChildren(...options);
+    select.dataset.options = signature;
+  }
+  select.value = review.folder;
+  if (!select.value) return files;
+  return files.filter(file => select.value === '.' ? !file.folder : file.folder === select.value);
+}
+
 function renderCollections() {
   const stats = new Map();
-  const projects = new Set();
+  const places = new Set();
   for (const file of review.files) {
     const keys = ['all', file.kind];
     if (belongs(file, 'large')) keys.push('large');
     if (file.kind === 'screenshot') keys.push('image');
-    if (file.downloads) keys.push('download');
-    if (file.project) {
-      const projectId = 'project:' + file.project;
-      projects.add(projectId);
-      keys.push(projectId);
+    if (file.place) {
+      const place = 'place:' + file.place;
+      places.add(place);
+      keys.push(place);
     }
     for (const key of keys) {
       if (!stats.has(key)) stats.set(key, { remaining: 0, bytes: 0 });
@@ -193,19 +216,19 @@ function renderCollections() {
       }
     }
   }
-  const projectIds = [...projects].sort((left, right) => left.localeCompare(right));
-  const signature = JSON.stringify([review.activeBucket, [...stats], projectIds]);
+  const placeIds = [...places].sort((left, right) => left.localeCompare(right));
+  const signature = JSON.stringify([review.activeBucket, [...stats], placeIds]);
   if (signature === collectionSignature) return;
   collectionSignature = signature;
   const focused = document.activeElement?.dataset.bucket;
   const fragment = document.createDocumentFragment();
-  for (const id of [...Object.keys(iconLabels), ...projectIds]) {
+  for (const id of [...Object.keys(iconLabels), ...placeIds]) {
     if (id !== 'all' && id !== 'large' && id !== review.activeBucket && !stats.has(id)) continue;
-    const isProject = id.startsWith('project:');
-    if (id === projectIds[0]) {
+    const isPlace = id.startsWith('place:');
+    if (id === placeIds[0]) {
       const divider = document.createElement('p');
       divider.className = 'bucket-divider';
-      divider.textContent = 'Projects';
+      divider.textContent = 'Folders';
       fragment.append(divider);
     }
     const button = document.createElement('button');
@@ -215,8 +238,8 @@ function renderCollections() {
     if (id === review.activeBucket) button.setAttribute('aria-current', 'true');
     const label = document.createElement('span');
     label.className = 'bucket-label';
-    label.textContent = isProject ? id.slice(8) : iconLabels[id];
-    button.title = label.textContent;
+    label.textContent = bucketName(id);
+    button.title = isPlace ? id.slice(6) : label.textContent;
     const metrics = document.createElement('span');
     metrics.className = 'bucket-stats';
     const count = document.createElement('span');
@@ -226,7 +249,7 @@ function renderCollections() {
     bytes.textContent = sizeLabel(stats.get(id)?.bytes || 0);
     button.setAttribute('aria-label', label.textContent + ', ' + count.textContent + ' remaining, ' + bytes.textContent + ' total');
     metrics.append(count, bytes);
-    button.append(icon(isProject ? 'folder' : id), label, metrics);
+    button.append(icon(isPlace ? 'folder' : id), label, metrics);
     button.addEventListener('click', () => selectBucket(id));
     fragment.append(button);
   }
@@ -359,9 +382,6 @@ function setCardFacts(fields, file) {
   putDate(fields['file-created'], file.created);
   putDate(fields['file-added'], file.added);
   putDate(fields['file-opened'], file.lastOpened, fields['opened-age']);
-  fields['file-project-row'].hidden = !file.project;
-  fields['file-project'].textContent = file.project || '';
-  fields['file-project'].title = file.project || '';
 }
 
 function renderCard(file) {
@@ -448,7 +468,7 @@ function renderEmpty(total) {
 }
 
 function render() {
-  const all = sortedFiles().filter(file => belongs(file));
+  const all = filterPlace(sortedFiles().filter(file => belongs(file)));
   const pending = pendingFiles(all);
   const current = pending.find(candidate => candidate.id === review.current);
   const next = pending.filter(candidate => candidate.id !== current?.id);
@@ -463,7 +483,7 @@ function render() {
   status.dataset.state = review.error ? 'error' : review.scanning ? 'busy' : 'ready';
   status.lastElementChild.textContent = review.error ? 'Reconnecting' : review.scanning ? (review.demo ? 'Scanning samples…' : 'Scanning your folders…') : review.demo ? 'Demo · Sample files' : 'Your Mac · Scan complete';
   status.title = review.skipped ? review.skipped.toLocaleString() + ' files or folders skipped during scanning' : '';
-  elements.heading.textContent = iconLabels[review.activeBucket] || review.activeBucket.slice(8);
+  elements.heading.textContent = bucketName(review.activeBucket);
   const reviewed = all.length - pending.length;
   elements['progress-text'].textContent = review.ready ? reviewed.toLocaleString() + ' reviewed' : 'Getting your files…';
   const totalBytes = all.reduce((total, candidate) => total + (!review.moved.has(candidate.id) ? candidate.size || 0 : 0), 0);
@@ -599,6 +619,7 @@ async function decide(direction, offset = 0, queuedAt) {
   review.animating = true;
   elements.sort.disabled = true;
   elements.motion.disabled = true;
+  elements.folder.disabled = true;
   elements.scan.disabled = true;
   const target = elements[direction === 'trash' ? 'queue-file' : 'keep-file'];
   target.classList.add('receiving');
@@ -607,8 +628,8 @@ async function decide(direction, offset = 0, queuedAt) {
     await flyToDestination(elements['file-card'], target, direction, offset, motionIsReduced(),
       elements.motion.value === 'slow' ? 2.7 : burst ? .36 : 1,
       adaptive ? speedup => { speedUpLanding = speedup; } : undefined);
-  } catch {
-    // A browser may cancel an active animation when a tab is backgrounded.
+  } catch (error) {
+    if (error.name !== 'AbortError') console.warn('Hoardr could not play the landing animation.', error);
   }
   const nextTrash = pendingTrash;
   pendingTrash = undefined;
@@ -621,6 +642,7 @@ async function decide(direction, offset = 0, queuedAt) {
   review.animating = false;
   elements.sort.disabled = false;
   elements.motion.disabled = false;
+  elements.folder.disabled = false;
   render();
   notify(direction === 'trash' ? 'Queued for Trash' : 'Kept file');
   if (nextTrash !== undefined && performance.now() - nextTrash < 650) void decide('trash', 0, nextTrash);
@@ -818,6 +840,12 @@ function dragEnd(event) {
   resetTransform();
 }
 
+elements.folder.addEventListener('change', () => {
+  review.folder = elements.folder.value;
+  review.current = null;
+  lastTrashInput = -Infinity;
+  render();
+});
 elements.scan.addEventListener('click', rescan);
 elements.sort.addEventListener('change', () => {
   review.sort = elements.sort.value;

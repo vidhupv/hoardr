@@ -20,7 +20,8 @@ export const demoFiles = records.map(([name, directory, size, kind, preview, med
   added: new Date(Date.UTC(2026, 7 - i, 21 - i)).toISOString(),
   lastOpened: i % 3 ? null : new Date(Date.UTC(2026, 10 - i, 15 + i)).toISOString(),
   downloads: directory === 'Downloads',
-  project: i === 4 ? 'Alpine journal' : null,
+  place: '~/' + directory.split('/')[0],
+  folder: directory.includes('/') ? '~/' + directory : null,
   preview: preview ? samples + preview : undefined,
   media: media ? samples + media : undefined,
   text: i === 4 ? notes : undefined

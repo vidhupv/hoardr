@@ -28,6 +28,7 @@
       <div class="workspace-heading">
         <h1 id="heading">All files</h1>
         <div class="review-options">
+          <label class="sort-label" id="folder-filter" hidden>Folder <select id="folder" aria-label="Folder"></select></label>
           <label class="sort-label" for="motion">Motion<select id="motion"><option value="system">System</option><option value="full">Full</option><option value="slow">Slow</option></select></label>
           <label class="sort-label" for="sort"><span data-icon="sort"></span><select id="sort" aria-label="Sort files"><option value="recent">Newest first</option><option value="old">Oldest first</option><option value="size">Largest first</option><option value="name">Name A–Z</option></select></label>
         </div>
@@ -50,7 +51,7 @@
                 <div class="file-title-row"><span class="file-icon" id="file-icon" data-icon="file"></span><div class="file-name-wrap"><h2 id="filename">Getting your files…</h2><p id="filepath"></p></div></div>
               </div>
               <dl class="file-facts"><div><dt>SIZE</dt><dd id="filesize">—</dd></div><div><dt>MODIFIED</dt><dd><span id="filedate">—</span><small class="date-age" id="modified-age"></small></dd></div><div><dt>LAST OPENED</dt><dd><span id="file-opened">—</span><small class="date-age" id="opened-age"></small></dd></div></dl>
-              <details class="file-more"><summary>More file details</summary><dl class="file-context"><div><dt>ADDED</dt><dd id="file-added">—</dd></div><div><dt>CREATED</dt><dd id="file-created">—</dd></div><div id="file-project-row" hidden><dt>PROJECT</dt><dd id="file-project">—</dd></div></dl></details>
+              <details class="file-more"><summary>More file details</summary><dl class="file-context"><div><dt>ADDED</dt><dd id="file-added">—</dd></div><div><dt>CREATED</dt><dd id="file-created">—</dd></div></dl></details>
               <div class="stamp stamp-trash" aria-hidden="true">QUEUE</div><div class="stamp stamp-keep" aria-hidden="true">KEEP</div>
             </article>
           </div>

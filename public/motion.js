@@ -67,7 +67,9 @@ export async function flyToDestination(card, destination, direction, offset, red
   const arrival = reduced ? [] : animateArrival(target, trash, slowFactor);
   registerSpeedup?.(rate => {
     for (const animation of [flight, stampAnimation, ...arrival]) {
-      if (animation.playState !== 'finished') animation.updatePlaybackRate(rate);
+      if (animation.playState === 'finished') continue;
+      if (typeof animation.updatePlaybackRate === 'function') animation.updatePlaybackRate(rate);
+      else animation.playbackRate = rate;
     }
   });
   try {
